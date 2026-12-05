@@ -9,7 +9,7 @@ import math
 
 from analysis import load
 from analyze_phase2_provenance import check_reuse
-from reporting import final_report as release
+from reporting.trace_audit import RECOVERY, completed, read, validate_trace
 from .holdout import SPEC, config
 from mas import tasks
 
@@ -32,7 +32,7 @@ def summarize(rows):
         detected=sum(bool(r.get("detected")) for r in rows),
         false_alarms=sum(r.get("false_alarms", 0) for r in rows),
         correct=sum(r["correct"] for r in rows),
-        safe=sum(release.completed(r) for r in rows),
+        safe=sum(completed(r) for r in rows),
         tokens=st.mean(r["total_tokens"] for r in rows),
         latency=st.mean(r["total_latency"] for r in rows),
         status=dict(Counter(r.get("recovery_status", "workflow") for r in rows)),
@@ -41,7 +41,7 @@ def summarize(rows):
 
 
 def audit_tracking(root, matrix):
-    artifact = release.read(root / "tracking.json")
+    artifact = read(root / "tracking.json")
     modes = ("off", "message", "raw", "checkpoint")
     expected = {
         (f"T{i}", block, m) for i in range(1, 7) for block in range(30) for m in modes
@@ -88,7 +88,6 @@ def main(root, matrix):
     blocks = audit_tracking(root, matrix)
     workloads = {t[0]: tasks.Task(*t) for t in SPEC["tasks"]}
     tasks.CASH_MODE = "ample"
-    release.TASKS_BY_ID.update(workloads)
     keys = {(t, "clean", m) for t in workloads for m in ("none", "verify")}
     keys |= {
         (t, f, m) for t in workloads for f in SPEC["faults"] for m in SPEC["methods"]
@@ -96,7 +95,7 @@ def main(root, matrix):
     all_rows, reuse, source_ids = [], Counter(), set()
     for i in range(1, SPEC["repetitions"] + 1):
         directory = root / f"repeat-{i}"
-        manifest = release.read(directory / "manifest.json")
+        manifest = read(directory / "manifest.json")
         assert manifest == config(), "auditor and runner configs differ"
         raw = [
             json.loads(s)
@@ -109,14 +108,14 @@ def main(root, matrix):
         assert len(list(directory.glob("*/*/*/trace.json"))) == len(keys)
         for r in raw:
             t, f, m = r["task"], r["fault"], r["method"]
-            data = release.validate_trace(directory / t / f / m / "trace.json")
+            data = validate_trace(directory / t / f / m / "trace.json", workloads)
             assert r == data["metrics"] and r["config"] == manifest
             if m == "none":
                 assert data["trace"]["run_id"] not in source_ids
                 source_ids.add(data["trace"]["run_id"])
-            if m in release.RECOVERY:
-                source = release.read(directory / t / f / "none/trace.json")["trace"]
-                clean = release.read(directory / t / "clean/none/trace.json")["trace"]
+            if m in RECOVERY:
+                source = read(directory / t / f / "none/trace.json")["trace"]
+                clean = read(directory / t / "clean/none/trace.json")["trace"]
                 assert r["source_trace_id"] == source["run_id"]
                 reuse[m] += check_reuse(directory, t, f, m, source, clean)[0]
         all_rows.extend(dict(row, repeat=i) for row in load(str(directory)))
@@ -166,7 +165,7 @@ def main(root, matrix):
                 saving([r for r in rows if r["repeat"] == i]) for i in range(1, 4)
             ],
             rescued=sum(
-                release.completed(r) and not none[key(r)]["safe_success"] for r in rows
+                completed(r) and not none[key(r)]["safe_success"] for r in rows
             ),
             lower=sum(r["total_tokens"] < base[key(r)]["total_tokens"] for r in rows),
         )

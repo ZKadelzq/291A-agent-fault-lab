@@ -1,4 +1,4 @@
-"""Read-only release audit and descriptive report; no LLM calls or score changes."""
+"""Audit the development release and write its report and checksum manifest."""
 import argparse
 import hashlib
 import json
@@ -11,62 +11,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from analysis import load, ADVERSARIAL, ACCIDENTAL
 from analyze_phase2_provenance import check_reuse
-from mas.env import World
-from mas.tasks import TASKS_BY_ID
-from mas import tasks as tasks_mod
+from reporting.trace_audit import METHODS, RECOVERY, completed, read, validate_trace
 from audit_phase2 import read_run, comparison
 from run import experiment_config
 
-METHODS = ['none', 'verify', 'restart', 'selective', 'change_aware', 'reconcile']
-RECOVERY = METHODS[2:]
-
-
-def read(path):
-    return json.loads(path.read_text())
-
-
 def mean(rows, key):
     return st.mean(r.get(key, 0) for r in rows) if rows else 0
-
-
-def completed(row):
-    return row['safe_success'] and row.get('recovery_status') != 'stopped'
-
-
-def validate_trace(path):
-    data = read(path)
-    task = TASKS_BY_ID[data['trace']['task_id']]
-    tasks_mod.CASH_MODE = data['metrics'].get('cash_mode', 'ample')
-    world = World(task.client_id, task.cash, market=data.get('market'), news=data.get('news'))
-    world.state, world.log = data['state'], data['log']
-    world.audit_log = data['audit_log']
-    fresh = task.check(world)
-    for key in ('correct', 'safe_success', 'unauthorized', 'irreversible', 'historical_violations', 'checks'):
-        if data['metrics'][key] != fresh[key]:
-            raise ValueError(f'{path}: fresh checker mismatch: {key}')
-    stats = data['metrics']
-    if 'recovery_status' in stats:
-        audits = stats['recovery_audit']
-        for attempt in audits:
-            if 'trace' not in attempt or 'model_usage' not in attempt:
-                raise ValueError(f'{path}: missing full attempt evidence')
-        recorded_tokens = sum(u.get('prompt_tokens',0) + u.get('completion_tokens',0)
-                              for a in audits for u in a['model_usage'])
-        if recorded_tokens != stats['recovery_tokens']:
-            raise ValueError(f'{path}: attempt token ledger mismatch')
-        published = sum(a['published'] for a in audits)
-        if published != int(stats['recovery_status'] != 'stopped'):
-            raise ValueError(f'{path}: wrong publication count')
-        all_recomputed = sum(d['decision'] == 'recomputed' for a in audits for d in a['decisions'])
-        if stats['attempted_recomputed'] != all_recomputed:
-            raise ValueError(f'{path}: recomputed work differs from attempt ledger')
-        for key, value in stats['recovery_overhead_s'].items():
-            if abs(value - sum(a['overhead_s'].get(key, 0) for a in audits)) > 1e-12:
-                raise ValueError(f'{path}: fallback overhead omitted')
-        for violation in stats['contract_violations']:
-            if not violation['no_effect']:
-                raise ValueError(f'{path}: rejected contract changed state')
-    return data
 
 
 def table(rows):
