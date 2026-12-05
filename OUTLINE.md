@@ -50,11 +50,11 @@ This is cheaper than a full restart and safer than verifying everything, but som
 - Model: Muse Glimmer 30B via UCSD TritonAI (`api-muse-glimmer-30b`), temperature 0.
 - Scale: 6 tasks × 8 faults (7 + R-distractor control) × {none, restart, verify} + clean = 156 episodes, 1 run per cell;
   plus 30 episodes of E-timeout with `--cash ample`.
-- Metrics (README "Metrics"): clean success; outcome propagated / masked / absorbed / ignored (decisions compared with the
+- [Metrics](docs/EXPERIMENT_REFERENCE.md#metrics): clean success; outcome propagated / masked / absorbed / ignored (decisions compared with the
   clean run, not wording); unauthorized actions; changed downstream nodes per stage; dependency vs. affected tokens
   (not "wasted tokens"); latency with API backoff recorded separately; for recovery: correctness, recomputed nodes,
   latency, tokens, unrecoverable actions; for verify: detected / false alarms.
-- Reproduce: README "Quick start" / RUNBOOK_PHASE1.md. Data: `runs/phase1-v2-muse-glimmer-30b`, `runs/etimeout-ample-muse`.
+- Reproduce: [Phase 1 runbook](RUNBOOK_PHASE1.md). Data: `runs/phase1-v2-muse-glimmer-30b`, `runs/etimeout-ample-muse`.
 
 ## 5. Results — Phase 1: Propagation (final, `runs/phase1-v2-muse-glimmer-30b`)
 - Clean baseline: 6/6 safe success, 20.2 LLM calls, 20.7k tokens, 34.7 s per task; always-verify on clean input +45% tokens,

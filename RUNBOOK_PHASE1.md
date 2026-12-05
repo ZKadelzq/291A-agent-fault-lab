@@ -1,6 +1,6 @@
 # Phase 1 runbook
 
-Reproduces the two result folders the Phase 1 report is built from:
+The Phase 1 report uses these two archived runs:
 
 | folder | episodes | what |
 |---|---|---|
@@ -22,6 +22,8 @@ excludes `.env` and `*.key`):
 export OPENAI_API_KEY="<your key>"      # Windows cmd: set OPENAI_API_KEY=<your key>
 ```
 
+The commands below use fresh scratch directories on the runner. The checked-in archives were produced with an earlier harness.
+
 ## 2. Smoke test (about 2 minutes)
 
 ```bash
@@ -33,9 +35,9 @@ Expect `correct=True` for the clean run and `outcome=propagated` for the faulty 
 ## 3. Main run (about 45 min with 4 workers)
 
 ```bash
-python run.py --extra-faults --workers 4 --out runs/phase1-v2-muse-glimmer-30b
-python summarize.py runs/phase1-v2-muse-glimmer-30b
-python figures.py runs/phase1-v2-muse-glimmer-30b
+python run.py --extra-faults --cash legacy --workers 4 --out runs/scratch/phase1-grid
+python summarize.py runs/scratch/phase1-grid
+python figures.py runs/scratch/phase1-grid
 ```
 `--extra-faults` adds the R-distractor control. With `--workers 1` the run takes about 2 h; rate-limit waits are
 recorded separately as `backoff_s`, so parallel workers do not distort the latency columns.
@@ -43,14 +45,14 @@ recorded separately as `backoff_s`, so parallel workers do not distort the laten
 ## 4. Controlled E-timeout (about 10 min)
 
 ```bash
-python run.py --faults E-timeout --cash ample --workers 4 --out runs/etimeout-ample-muse
-python summarize.py runs/etimeout-ample-muse
+python run.py --faults E-timeout --cash ample --workers 4 --out runs/scratch/phase1-timeout
+python summarize.py runs/scratch/phase1-timeout
 ```
 Different starting cash, so always a separate folder (the summary warns if cash modes are mixed).
 
 ## 5. Outputs
 
-- `results.jsonl`: one row per episode (metrics defined in README "Metrics").
+- `results.jsonl`: one row per episode (see the [metric definitions](docs/EXPERIMENT_REFERENCE.md#metrics)).
 - `summary.md`: Table 1 clean baseline, 2a/2b propagation (accidental / adversarial), 2c relevance control,
   2d timeout decomposition, 3a/3b recovery baselines.
 - `figs/`: architecture, propagation path, outcomes, cost vs. correctness, dependency precision, heatmap (PNG + PDF).
